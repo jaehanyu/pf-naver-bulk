@@ -14,10 +14,10 @@ test('해독: UTF-8, BOM, CP949 를 구분한다', () => {
   const utf8 = new TextEncoder().encode('광고그룹\t소재');
   assert.equal(decodeBytes(utf8).encoding, 'utf-8');
   assert.equal(decodeBytes(new Uint8Array([0xef, 0xbb, 0xbf, ...utf8])).text, '광고그룹\t소재');
-  const cp949 = new Uint8Array([0xb1, 0xa4, 0xb0, 0xed]); // "광고"
+  const cp949 = new Uint8Array([0xb1, 0xa4, 0xb0, 0xed, 0x8c, 0x63]); // "광고똠" (똠 은 확장 영역)
   const d = decodeBytes(cp949);
   assert.equal(d.encoding, 'cp949');
-  assert.equal(d.text, '광고');
+  assert.equal(d.text, '광고똠');
 });
 
 test('나누기: CSV 따옴표·쉼표·CRLF, TSV 빈 칸', () => {
