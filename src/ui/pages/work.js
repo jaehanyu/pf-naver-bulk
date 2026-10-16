@@ -6,6 +6,7 @@ import { charLen } from '../../core/validate/validator.js';
 import { h, clear } from '../dom.js';
 import { tagPill, tagCell, tagFilter } from '../components/tags.js';
 import { fileCards } from '../components/fileCards.js';
+import { creativeCell, CREATIVE_HEADER } from '../components/creatives.js';
 
 const ROW_LIMIT = 2000; // 표에 그리는 최대 행 (화면 속도용)
 const view = { actionId: null, include: new Set(), exclude: new Set(), text: '', selected: new Set(), input: {}, newTags: null, result: null };
@@ -137,10 +138,10 @@ export function renderWork(main, ctx) {
       tableBox.append(h('table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, h('input', { type: 'checkbox', checked: allSel, title: '보이는 것 모두', onchange: (e) => { for (const r of rows) e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); drawTargets(); } })),
-          ['캠페인', '광고그룹', a.target.endsWith('dgroup') ? '유형' : '이름', '상태', '태그'].map((x) => h('th', {}, x)))),
+          ['캠페인', '광고그룹', CREATIVE_HEADER, '상태', '태그'].map((x) => h('th', {}, x)))),
         h('tbody', {}, rows.slice(0, ROW_LIMIT).map((r) => h('tr', { class: view.selected.has(r.id) ? 'sel' : '' },
           h('td', {}, h('input', { type: 'checkbox', checked: view.selected.has(r.id), onchange: (e) => { e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); drawTargets(); } })),
-          h('td', {}, r.campaign), h('td', {}, r.group), h('td', { title: r.detail }, a.target.endsWith('dgroup') ? r.detail : r.name), h('td', {}, r.status), h('td', {}, tagCell(r.tags)))))));
+          h('td', {}, r.campaign), h('td', {}, r.group), h('td', {}, creativeCell(p.snapshot, r)), h('td', {}, r.status), h('td', {}, tagCell(r.tags)))))));
       info.textContent = `${rows.length}개 해당${rows.length > ROW_LIMIT ? ` (앞 ${ROW_LIMIT}개만 표시)` : ''} · 선택 ${view.selected.size}개`;
       drawPreview();
     }

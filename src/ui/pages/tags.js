@@ -4,6 +4,7 @@ import { TAG_TARGETS, tagCandidates } from '../../core/model/actions.js';
 import { addTags, removeTag } from '../../core/model/tags.js';
 import { h, clear } from '../dom.js';
 import { tagCell, tagFilter, tagInput } from '../components/tags.js';
+import { creativeCell, CREATIVE_HEADER } from '../components/creatives.js';
 
 const ROW_LIMIT = 2000;
 const view = { kind: 'adgroup', text: '', include: new Set(), exclude: new Set(), selected: new Set() };
@@ -39,10 +40,10 @@ export function renderTags(main, ctx) {
     tableBox.append(h('table', {},
       h('thead', {}, h('tr', {},
         h('th', {}, h('input', { type: 'checkbox', checked: allSel, onchange: (e) => { for (const r of rows) e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); draw(); } })),
-        ['캠페인', '광고그룹', '이름', '상태', '태그 (점선 = 물려받음)'].map((t) => h('th', {}, t)))),
+        ['캠페인', view.kind === 'campaign' ? '유형' : '광고그룹', CREATIVE_HEADER, '상태', '태그 (점선 = 물려받음)'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.slice(0, ROW_LIMIT).map((r) => h('tr', { class: view.selected.has(r.id) ? 'sel' : '' },
         h('td', {}, h('input', { type: 'checkbox', checked: view.selected.has(r.id), onchange: (e) => { e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); draw(); } })),
-        h('td', {}, r.campaign), h('td', {}, r.group), h('td', { title: r.detail }, r.name), h('td', {}, r.status),
+        h('td', {}, r.campaign), h('td', {}, view.kind === 'campaign' ? r.detail : r.group), h('td', {}, creativeCell(p.snapshot, r)), h('td', {}, r.status),
         h('td', {}, tagCell(r.tags, { onRemove: (t) => { removeTag(book, r.id, t); ctx.save(); draw(); } })))))));
     info.textContent = `${rows.length}개${rows.length > ROW_LIMIT ? ` (앞 ${ROW_LIMIT}개만 표시)` : ''} · 선택 ${view.selected.size}개`;
   }
