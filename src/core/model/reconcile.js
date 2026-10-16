@@ -1,0 +1,57 @@
+// 되돌아오기: 업로드 뒤 받은 새 스냅샷과 변경 집합을 대조한다.
+//  - 'ad.create' 는 광고그룹ID + 제목 + 설명 이 같은 새 소재를 찾아 그 ID에 태그를 붙이고 'applied' 로 표시
+//  - 'ad.onoff' 는 해당 소재의 상태가 바뀌었으면 'applied'
+//  - 쇼핑 홍보문구는 마스터 보고서에 표가 없어 확인 불가 → 'exported' 그대로 두고 '확인 불가' 로 알린다
+//  - 지난 스냅샷에 있던 ID가 새 스냅샷에서 사라졌거나 delTm 이 생겼으면 '사라짐' 목록에 올린다 (다른 사람이 화면에서 지운 경우)
+import { addTags } from './tags.js';
+
+const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+export function reconcile({ changeset, snapshot, previous = null, tagBook = null, at = new Date().toISOString() }) {
+  const applied = [], unmatched = [], unverifiable = [];
+  // 새로 나타난 소재 색인: adgroupId|subject|description → [adId]
+  const key = (a) => `${a.adgroupId}|${norm(a.subject)}|${norm(a.description)}`;
+  const fresh = new Map();
+  for (const a of snapshot.ads.values()) {
+    if (a.delTm) continue;
+    if (previous && previous.ads.has(a.adId)) continue; // 전부터 있던 것
+    const k = key(a);
+    if (!fresh.has(k)) fresh.set(k, []);
+    fresh.get(k).push(a.adId);
+  }
+  for (const it of changeset.items) {
+    if (it.status !== 'exported') continue;
+    if (it.op === 'ad.create') {
+      const k = `${it.fields.adgroupId}|${norm(it.fields.subject)}|${norm(it.fields.description)}`;
+      const ids = fresh.get(k);
+      if (ids && ids.length) {
+        const adId = ids.shift();
+        it.status = 'applied'; it.appliedAt = at; it.resultId = adId;
+        if (tagBook && it.tags.length) addTags(tagBook, adId, it.tags, { at });
+        applied.push({ seq: it.seq, id: adId });
+      } else unmatched.push({ seq: it.seq, why: '같은 그룹·제목·설명의 새 소재가 스냅샷에 없음 (검수 대기이거나 등록 실패)' });
+    } else if (it.op === 'ad.onoff') {
+      const a = snapshot.ads.get(it.fields.adId);
+      const want = it.fields.onOff === 'off' ? '1' : '0';
+      if (a && a.onOff === want) { it.status = 'applied'; it.appliedAt = at; applied.push({ seq: it.seq, id: a.adId }); }
+      else unmatched.push({ seq: it.seq, why: a ? `상태가 아직 ${a.onOff === '1' ? 'OFF' : 'ON'}` : '소재가 스냅샷에 없음' });
+    } else {
+      unverifiable.push({ seq: it.seq, why: '홍보문구는 마스터 보고서에 없어 확인 불가. 광고시스템에서 확인 후 수동 완료' });
+    }
+  }
+  // 사라진 ID (이전 스냅샷 대비)
+  const vanished = [];
+  if (previous) {
+    for (const [id, a] of previous.ads) { const now = snapshot.ads.get(id); if (!now || (now.delTm && !a.delTm)) vanished.push({ id, kind: 'ad', name: a.subject }); }
+    for (const [id, g] of previous.adgroups) { const now = snapshot.adgroups.get(id); if (!now || (now.delTm && !g.delTm)) vanished.push({ id, kind: 'adgroup', name: g.name }); }
+    for (const [id, a] of previous.shoppingAds) { const now = snapshot.shoppingAds.get(id); if (!now || (now.delTm && !a.delTm)) vanished.push({ id, kind: 'shoppingAd', name: a.adProductName || a.productName }); }
+  }
+  return { applied, unmatched, unverifiable, vanished };
+}
+
+// 사용자가 광고시스템에서 확인한 뒤 수동으로 완료 처리
+export function markApplied(changeset, seqs, at = new Date().toISOString()) {
+  const set = new Set([].concat(seqs));
+  for (const it of changeset.items) if (set.has(it.seq) && it.status === 'exported') { it.status = 'applied'; it.appliedAt = at; }
+  return changeset;
+}
