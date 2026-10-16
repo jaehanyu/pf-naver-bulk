@@ -2,7 +2,7 @@
 // 할 일 하나 = 대상 종류(target) + 대상 자격(eligible) + 입력 칸(fields) + 변경 만들기(build) + 문장(sentence)
 // 입력 칸의 글자 수 규칙은 대량관리 스키마에서 가져온다. 여기에 숫자를 쓰지 않는다.
 // 새 작업 유형(2차 키워드 등)은 이 표에 한 줄 추가하면 화면에 그대로 나타난다.
-import { listAds, listAdgroups, listShoppingAds } from './snapshot.js';
+import { listAds, listAdgroups, listShoppingAds, campaignView } from './snapshot.js';
 import { tagsOf, matchTagFilter } from './tags.js';
 import { addChange, templateOf } from './changeset.js';
 import { BULK_TEMPLATES } from '../schema/bulk/index.js';
@@ -136,4 +136,42 @@ export function applyAction(cs, actionId, rows, input = {}, { tags = [], reason 
   if (!a) throw new Error(`알 수 없는 할 일: ${actionId}`);
   const opts = { tags: a.tagsForNew ? tags : [], reason, ...(at ? { at } : {}) };
   return rows.map((r) => addChange(cs, a.op, a.build(r, input), opts));
+}
+
+// ---- 태그 화면용 대상: 캠페인·광고그룹(전 유형)·소재 ----
+
+export const TAG_TARGETS = Object.freeze({
+  campaign: { label: '캠페인', list: (s) => [...s.campaigns.keys()].map((id) => campaignView(s, id)).filter((c) => !c.deleted).map((c) => ({
+    id: c.campaignId, campaignId: c.campaignId, campaign: c.name, group: '', name: c.name, detail: c.typeName, status: c.onOffName })) },
+  adgroup: { label: '광고그룹', list: (s) => listAdgroups(s).filter((g) => !g.deleted).map((g) => ({
+    id: g.adgroupId, adgroupId: g.adgroupId, campaignId: g.campaignId, campaign: g.campaignName, group: g.name, name: g.name, detail: g.typeName, status: g.onOffName })) },
+  ad: TARGETS.ad,
+  shoppingAd: TARGETS.shoppingAd,
+});
+
+export function tagCandidates(snapshot, book, kind, { include = [], exclude = [], text = '' } = {}) {
+  const t = TAG_TARGETS[kind];
+  if (!t || !snapshot) return [];
+  const q = String(text ?? '').trim().toLowerCase();
+  return t.list(snapshot)
+    .map((r) => ({ ...r, tags: effectiveTags(book, r) }))
+    .filter((r) => matchTagFilter(r.tags.all, { include, exclude }))
+    .filter((r) => !q || [r.name, r.group, r.campaign, r.detail, r.id].some((v) => String(v ?? '').toLowerCase().includes(q)));
+}
+
+// ---- 변경 한 줄을 사람이 읽게: 대상 이름, 내용 ----
+
+export function targetLabel(snapshot, item) {
+  const f = item.fields;
+  const s = snapshot;
+  if (f.adId) return s?.ads.get(f.adId)?.subject ?? (s?.shoppingAds.get(f.adId)?.adProductName || s?.shoppingAds.get(f.adId)?.productName) ?? f.adId;
+  if (f.ownerId) return s?.adgroups.get(f.ownerId)?.name ?? (s?.shoppingAds.get(f.ownerId)?.adProductName || s?.shoppingAds.get(f.ownerId)?.productName) ?? f.ownerId;
+  if (f.adgroupId) return s?.adgroups.get(f.adgroupId)?.name ?? f.adgroupId;
+  return '';
+}
+
+const ID_KEYS = new Set(['adgroupId', 'adId', 'ownerId']);
+const FIELD_KO = { subject: '제목', description: '설명', pcUrl: 'PC', mobileUrl: '모바일', medicalNo: '심의필', onOff: '상태', promo1: '문구1', promo2: '문구2' };
+export function itemContent(item) {
+  return Object.entries(item.fields).filter(([k, v]) => v && !ID_KEYS.has(k)).map(([k, v]) => `${FIELD_KO[k] ?? k}: ${v}`).join(' · ');
 }
