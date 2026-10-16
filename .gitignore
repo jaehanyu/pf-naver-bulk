@@ -1,0 +1,21 @@
+# 데이터·원본 파일은 커밋하지 않는다
+templates/**/*.csv
+templates/**/*.xlsx
+docs/sample/
+samples/
+data/
+out/
+raw/
+*.tsv
+*.csv
+*.xlsx
+*.xls
+*.pdf
+*.pptx
+.env*
+# 개인 작업물
+*.프로젝트.json
+project-*.json
+node_modules/
+.DS_Store
+Thumbs.db

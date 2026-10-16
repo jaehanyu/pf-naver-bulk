@@ -1,0 +1,13 @@
+{
+  "name": "pf-naver-bulk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "네이버 검색광고 대량 관리 운영 도구 (외부 의존성 없음)",
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "node tools/serve.mjs",
+    "update-schema": "node tools/update-schema.mjs",
+    "gen-cp949": "node tools/gen-cp949.mjs"
+  }
+}
