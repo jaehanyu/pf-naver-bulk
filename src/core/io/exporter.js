@@ -3,6 +3,7 @@
 import { BULK_TEMPLATES } from '../schema/bulk/index.js';
 import { byTemplate } from '../model/changeset.js';
 import { encodeCp949, findUnencodable } from './encode-cp949.js';
+import { makeZip } from './zip.js';
 
 export function csvCell(v) {
   const s = v == null ? '' : String(v);
@@ -21,7 +22,7 @@ export function chunk(arr, size) {
   return out;
 }
 
-function stamp(d = new Date()) {
+export function stamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 }
@@ -54,4 +55,12 @@ export function exportChanges(items, { now = new Date() } = {}) {
     throw e;
   }
   return files;
+}
+
+// 파일 이름에 못 쓰는 글자 바꾸기 (윈도우 기준)
+export function safeFileName(s) { return String(s ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim() || '작업'; }
+
+// 여러 파일을 ZIP 하나로: "추석 종료 10_16_2026-10-16_0905.zip"
+export function bundleFiles(files, batchName, { now = new Date() } = {}) {
+  return { name: `${safeFileName(batchName)}_${stamp(now)}.zip`, bytes: makeZip(files.map((f) => ({ name: f.name, bytes: f.bytes })), { now }) };
 }

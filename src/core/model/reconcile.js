@@ -4,6 +4,7 @@
 //  - 쇼핑 홍보문구는 마스터 보고서에 표가 없어 확인 불가 → 'exported' 그대로 두고 '확인 불가' 로 알린다
 //  - 지난 스냅샷에 있던 ID가 새 스냅샷에서 사라졌거나 delTm 이 생겼으면 '사라짐' 목록에 올린다 (다른 사람이 화면에서 지운 경우)
 import { addTags } from './tags.js';
+import { refreshBatches, itemsOf } from './changeset.js';
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -46,12 +47,23 @@ export function reconcile({ changeset, snapshot, previous = null, tagBook = null
     for (const [id, g] of previous.adgroups) { const now = snapshot.adgroups.get(id); if (!now || (now.delTm && !g.delTm)) vanished.push({ id, kind: 'adgroup', name: g.name }); }
     for (const [id, a] of previous.shoppingAds) { const now = snapshot.shoppingAds.get(id); if (!now || (now.delTm && !a.delTm)) vanished.push({ id, kind: 'shoppingAd', name: a.adProductName || a.productName }); }
   }
-  return { applied, unmatched, unverifiable, vanished };
+  refreshBatches(changeset, { at });
+  // 묶음별 진행: [{ id, name, status, done, total }]
+  const batches = changeset.batches.filter((b) => b.status !== 'draft' && (b.status !== 'applied' || b.closedAt === at)).map((b) => {
+    const items = itemsOf(changeset, b.id);
+    return { id: b.id, name: b.name, status: b.status, done: items.filter((x) => x.status === 'applied').length, total: items.length };
+  });
+  return { applied, unmatched, unverifiable, vanished, batches };
 }
 
 // 사용자가 광고시스템에서 확인한 뒤 수동으로 완료 처리
 export function markApplied(changeset, seqs, at = new Date().toISOString()) {
   const set = new Set([].concat(seqs));
   for (const it of changeset.items) if (set.has(it.seq) && it.status === 'exported') { it.status = 'applied'; it.appliedAt = at; }
-  return changeset;
+  return refreshBatches(changeset, { at });
+}
+
+// 묶음 전체를 수동 확인 완료
+export function markBatchApplied(changeset, batchId, at = new Date().toISOString()) {
+  return markApplied(changeset, itemsOf(changeset, batchId).map((x) => x.seq), at);
 }

@@ -58,9 +58,13 @@ export const BULK_TEMPLATES = Object.freeze(Object.fromEntries(Object.entries(DE
   const header = guide.lines[5];
   const headerCount = header.split(',').length - (header.match(/"[^"]*,[^"]*"/g)?.length ?? 0);
   if (headerCount !== def.columns.length) throw new Error(`${id}: 헤더 열 수 ${headerCount} ≠ columns ${def.columns.length}`);
+  const fileBase = guide.file.replace(/\.csv$/i, '');
+  // 템플릿 파일 이름 "파워링크_단일형 소재 등록" = 광고시스템의 캠페인 유형 + 작업 유형
+  const cut = fileBase.indexOf('_');
+  const upload = Object.freeze({ campaignType: fileBase.slice(0, cut), workType: fileBase.slice(cut + 1) });
   return [id, Object.freeze({
     id, ...def, columns: Object.freeze(def.columns.map(Object.freeze)),
-    guideLines: Object.freeze(guide.lines), fileBase: guide.file.replace(/\.csv$/i, ''),
+    guideLines: Object.freeze(guide.lines), fileBase, upload,
     maxRows: LIMITS.BULK_MAX_ROWS_PER_FILE,
   })];
 })));
