@@ -1,0 +1,47 @@
+:root { --bg: #f6f7f9; --card: #fff; --line: #dfe3e8; --text: #1f2328; --muted: #6b7280; --accent: #1d4ed8; --danger: #b91c1c; --warn: #b45309; --ok: #15803d; --radius: 8px; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: var(--text); background: var(--bg); }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0 12px 0 0; }
+nav button { background: none; border: 1px solid transparent; padding: 6px 12px; border-radius: var(--radius); cursor: pointer; font-size: 14px; color: var(--muted); }
+nav button.active { color: var(--accent); border-color: var(--accent); background: #eef2ff; }
+nav button:disabled { opacity: .4; cursor: not-allowed; }
+header .spacer { flex: 1; }
+header .status { font-size: 12px; color: var(--muted); }
+.banner { background: #fff7ed; border-bottom: 1px solid #fed7aa; color: #9a3412; padding: 8px 20px; font-size: 13px; }
+main { padding: 20px; max-width: 1400px; margin: 0 auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+button.primary { background: var(--accent); color: #fff; border: none; padding: 8px 14px; border-radius: var(--radius); cursor: pointer; font-size: 14px; }
+button.primary:disabled { background: #9ca3af; cursor: not-allowed; }
+button.ghost { background: #fff; border: 1px solid var(--line); padding: 6px 12px; border-radius: var(--radius); cursor: pointer; font-size: 13px; }
+button.ghost.danger { color: var(--danger); border-color: #fecaca; }
+input[type=text], input[type=url], textarea, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; min-width: 160px; }
+textarea { width: 100%; min-height: 60px; }
+label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+label.field > input, label.field > textarea { font-size: 14px; color: var(--text); }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
+.drop.over { border-color: var(--accent); background: #eef2ff; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: #f9fafb; font-weight: 600; position: sticky; top: 0; z-index: 1; }
+tr.sel td { background: #eef2ff; }
+tr.err td { background: #fef2f2; }
+.scroll { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.tag { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 1px 8px; font-size: 12px; margin: 1px 2px; }
+.tag.label { background: #ecfdf5; color: #065f46; }
+.tag button { background: none; border: none; cursor: pointer; color: inherit; padding: 0 0 0 4px; }
+.muted { color: var(--muted); } .err { color: var(--danger); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+.mono { font-family: Consolas, "D2Coding", monospace; font-size: 12px; }
+.count { font-size: 12px; color: var(--muted); }
+.count.bad { color: var(--danger); font-weight: 600; }
+footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line); padding: 8px 20px; font-size: 13px; display: flex; gap: 20px; }
+main { padding-bottom: 60px; }
+.toasts { position: fixed; right: 16px; bottom: 56px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+.toast { background: #1f2328; color: #fff; padding: 10px 14px; border-radius: var(--radius); font-size: 13px; max-width: 420px; }
+.toast.error { background: var(--danger); } .toast.ok { background: var(--ok); } .toast.warn { background: var(--warn); }
+ol.steps { padding-left: 20px; } ol.steps li { margin-bottom: 4px; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
