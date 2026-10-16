@@ -1,7 +1,11 @@
 // 변경 집합: 스냅샷을 고치지 않고 "할 일" 을 한 줄씩 쌓는다. 내보내기의 유일한 입력.
-// 한 줄 = { seq, op, templateId, fields, tags, reason, at, status }
+// 할 일은 이름 붙은 "작업 묶음(batch)" 에 속한다. 작성 중인 묶음은 언제나 하나뿐이다.
+//
+// 할 일 = { seq, batchId, op, templateId, fields, tags, reason, at, status, exportedAt?, fileName?, appliedAt?, resultId? }
 //   op: 'ad.create' | 'ad.onoff' | 'adgroupExt.create' | 'adExt.create' | 'ext.delete'
-//   status: 'pending'(아직 안 올림) | 'exported'(파일로 나감) | 'applied'(새 스냅샷에서 확인됨) | 'failed'
+//   status: 'pending'(작성 중) → 'exported'(파일로 나감) → 'applied'(반영 확인)
+// 묶음 = { id, name, status, createdAt, exportedAt?, closedAt?, files? }
+//   status: 'draft'(작성 중) → 'exported'(확인 대기) → 'partial'(일부 확인) → 'applied'(완료)
 import { BULK_TEMPLATES } from '../schema/bulk/index.js';
 
 const OP_TEMPLATE = Object.freeze({
@@ -16,10 +20,65 @@ export const OP_KO = Object.freeze({
   'ad.create': '소재 추가', 'ad.onoff': '소재 On/Off', 'adgroupExt.create': '그룹 홍보문구 추가',
   'adExt.create': '소재 홍보문구 추가', 'ext.delete': '홍보문구 삭제',
 });
+export const BATCH_STATUS_KO = Object.freeze({ draft: '작성 중', exported: '확인 대기', partial: '일부 확인', applied: '완료' });
+
+export function templateOf(op) { return OP_TEMPLATE[op] ?? null; }
 
 export function createChangeset() {
-  return { items: [], nextSeq: 1 };
+  return { items: [], batches: [], nextSeq: 1, nextBatch: 1 };
 }
+
+// ---- 묶음 ----
+
+export function draftBatch(cs, { create = true, at = new Date().toISOString() } = {}) {
+  let b = cs.batches.find((x) => x.status === 'draft');
+  if (!b && create) {
+    b = { id: cs.nextBatch++, name: '', status: 'draft', createdAt: at };
+    cs.batches.push(b);
+  }
+  return b ?? null;
+}
+
+export function renameBatch(cs, id, name) {
+  const b = cs.batches.find((x) => x.id === id);
+  if (b) b.name = String(name ?? '').trim();
+  return b;
+}
+
+export function itemsOf(cs, batchId) { return cs.items.filter((x) => x.batchId === batchId); }
+export function batchOf(cs, id) { return cs.batches.find((x) => x.id === id) ?? null; }
+
+// 확인을 기다리는 묶음 (내보냈지만 아직 다 확인되지 않음)
+export function awaitingBatches(cs) { return cs.batches.filter((b) => b.status === 'exported' || b.status === 'partial'); }
+
+// 묶음을 '내보냄' 으로 닫는다. files = [{ name, templateId, seqs }]
+export function markExported(cs, batchId, files, { at = new Date().toISOString() } = {}) {
+  const b = batchOf(cs, batchId);
+  if (!b) throw new Error(`묶음 없음: ${batchId}`);
+  const fileOf = new Map();
+  for (const f of files) for (const s of f.seqs) fileOf.set(s, f.name);
+  for (const it of itemsOf(cs, batchId)) {
+    if (it.status !== 'pending') continue;
+    it.status = 'exported'; it.exportedAt = at; it.fileName = fileOf.get(it.seq) ?? '';
+  }
+  b.status = 'exported'; b.exportedAt = at;
+  b.files = files.map((f) => ({ name: f.name, templateId: f.templateId, rows: f.seqs.length }));
+  return b;
+}
+
+// 할 일 상태를 보고 묶음 상태를 다시 계산한다 (대조·수동 확인 뒤 호출)
+export function refreshBatches(cs, { at = new Date().toISOString() } = {}) {
+  for (const b of cs.batches) {
+    if (b.status === 'draft') continue;
+    const items = itemsOf(cs, b.id);
+    const done = items.filter((x) => x.status === 'applied').length;
+    if (items.length && done === items.length) { if (b.status !== 'applied') { b.status = 'applied'; b.closedAt = at; } }
+    else b.status = done ? 'partial' : 'exported';
+  }
+  return cs;
+}
+
+// ---- 할 일 ----
 
 export function addChange(cs, op, fields, { tags = [], reason = '', at = new Date().toISOString() } = {}) {
   const templateId = OP_TEMPLATE[op];
@@ -28,13 +87,14 @@ export function addChange(cs, op, fields, { tags = [], reason = '', at = new Dat
   const clean = {};
   for (const c of t.columns) clean[c.key] = fields[c.key] == null ? '' : String(fields[c.key]).trim();
   if (op === 'ad.onoff') clean.onOff = clean.onOff.toLowerCase();
-  const item = { seq: cs.nextSeq++, op, templateId, fields: clean, tags: [...new Set(tags)], reason, at, status: 'pending' };
+  const batch = draftBatch(cs, { at });
+  const item = { seq: cs.nextSeq++, batchId: batch.id, op, templateId, fields: clean, tags: [...new Set(tags)], reason, at, status: 'pending' };
   cs.items.push(item);
   return item;
 }
 
 export function removeChange(cs, seq) {
-  const i = cs.items.findIndex((x) => x.seq === seq);
+  const i = cs.items.findIndex((x) => x.seq === seq && x.status === 'pending');
   if (i >= 0) cs.items.splice(i, 1);
   return cs;
 }
@@ -67,5 +127,22 @@ export function dedupeOnOff(cs) {
   return cs;
 }
 
-export function serializeChangeset(cs) { return { items: cs.items, nextSeq: cs.nextSeq }; }
-export function deserializeChangeset(o) { return { items: [...(o?.items ?? [])], nextSeq: o?.nextSeq ?? ((o?.items?.length ?? 0) + 1) }; }
+export function serializeChangeset(cs) { return { items: cs.items, batches: cs.batches, nextSeq: cs.nextSeq, nextBatch: cs.nextBatch }; }
+
+// 형식 1(묶음 없음)도 읽는다: 내보낸 기록은 '이전 기록' 묶음, 대기 중이던 것은 작성 중 묶음으로 옮긴다.
+export function deserializeChangeset(o) {
+  const items = [...(o?.items ?? [])].map((x) => ({ ...x }));
+  const cs = { items, batches: [...(o?.batches ?? [])].map((b) => ({ ...b })), nextSeq: o?.nextSeq ?? (items.length + 1), nextBatch: o?.nextBatch ?? 1 };
+  if (!o?.batches) {
+    const old = items.filter((x) => x.status !== 'pending');
+    if (old.length) {
+      const b = { id: cs.nextBatch++, name: '이전 기록', status: 'exported', createdAt: old[0].at, exportedAt: old[0].exportedAt ?? old[0].at };
+      cs.batches.push(b);
+      for (const it of old) it.batchId = b.id;
+    }
+    const cur = items.filter((x) => x.status === 'pending');
+    if (cur.length) { const d = draftBatch(cs, { at: cur[0].at }); for (const it of cur) it.batchId = d.id; }
+    refreshBatches(cs);
+  }
+  return cs;
+}
