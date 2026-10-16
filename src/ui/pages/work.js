@@ -1,6 +1,6 @@
 // 작업: 할 일부터 고르고 → 그 일에 맞는 대상만 보고 → 미리보기 문장 확인 → 작업 묶음에 쌓고 → 이름 붙여 내보낸다.
-import { ACTIONS, actionsByProduct, candidates, describe, applyAction, missingFields, targetLabel, itemContent } from '../../core/model/actions.js';
-import { draftBatch, renameBatch, itemsOf, removeChange, pending, markExported, dedupeOnOff, summarize, OP_KO } from '../../core/model/changeset.js';
+import { ACTIONS, TARGETS, actionsByProduct, candidates, describe, applyAction, missingFields, inputProblems, countChanges, parseBidChange, parseKeywordLines, targetLabel, itemContent } from '../../core/model/actions.js';
+import { draftBatch, renameBatch, itemsOf, removeChange, pending, markExported, dedupeUpdates, summarize, OP_KO } from '../../core/model/changeset.js';
 import { exportChanges } from '../../core/io/exporter.js';
 import { charLen } from '../../core/validate/validator.js';
 import { h, clear } from '../dom.js';
@@ -31,7 +31,7 @@ export function renderWork(main, ctx) {
         h('ol', { class: 'steps', style: { margin: '6px 0 0' } },
           h('li', {}, '위 파일을 광고시스템의 안내된 위치에 올리고 [등록하기]'),
           h('li', {}, '검수가 끝나 등록 완료가 되면, 보고서를 다시 받아 "보고서 가져오기" 에 넣기'),
-          h('li', {}, '그러면 이 묶음이 자동으로 확인되고, 새로 생긴 소재에 태그가 붙습니다'))),
+          h('li', {}, '그러면 이 묶음이 자동으로 확인되고, 새로 생긴 소재·키워드에 태그가 붙습니다'))),
       h('div', { class: 'row', style: { marginTop: '10px' } },
         h('button', { class: 'ghost', onclick: () => { view.result = null; ctx.go('home'); } }, '홈으로'),
         h('button', { class: 'ghost', onclick: () => { view.result = null; ctx.render(); } }, '닫고 새 작업'))));
@@ -97,25 +97,56 @@ export function renderWork(main, ctx) {
     if (s3) {
       const grid = h('div', { class: 'grid2' });
       for (const f of a.fields) {
-        const inp = f.multiline ? h('textarea', { placeholder: f.hint ?? '' }) : h('input', { type: f.kind === 'url' ? 'url' : 'text', placeholder: f.placeholder ?? '' });
-        inp.value = view.input[f.key] ?? '';
         const cnt = h('span', { class: 'count' });
+        const title = h('span', {}, f.label, f.required ? ' *' : ' (선택)', ' ', cnt);
+        // 입찰가 바꾸기: 방식(비율·금액) + 숫자 → '+10%' / '1200' 한 칸 값으로 합친다
+        if (f.kind === 'bidChange') {
+          const cur = parseBidChange(view.input[f.key]);
+          const mode = h('select', {}, h('option', { value: 'pct' }, '비율로 올리기·내리기 (%)'), h('option', { value: 'set' }, '금액으로 정하기 (원)'));
+          mode.value = cur?.mode ?? 'pct';
+          const num = h('input', { type: 'number', value: cur ? String(cur.value) : '' });
+          const upd = () => {
+            const pct = mode.value === 'pct';
+            num.placeholder = pct ? '예: 10 (올리기), -5 (내리기)' : `예: 1200 (${f.step}원 단위)`;
+            num.step = pct ? '1' : String(f.step);
+            const v = num.value.trim();
+            view.input[f.key] = !v ? '' : pct ? `${v.startsWith('-') ? '' : '+'}${v}%` : v;
+            const range = `${f.min.toLocaleString('ko-KR')}~${f.max.toLocaleString('ko-KR')}원`;
+            cnt.textContent = pct ? `결과는 ${f.step}원 단위로 반올림, ${range} 안으로 맞춤` : range;
+            drawPreview();
+          };
+          mode.addEventListener('change', upd); num.addEventListener('input', upd);
+          grid.append(h('label', { class: 'field' }, title, h('div', { class: 'row' }, mode, num)));
+          setTimeout(upd);
+          continue;
+        }
+        const inp = f.multiline || f.kind === 'lines' ? h('textarea', { placeholder: f.hint ?? '', rows: f.kind === 'lines' ? 8 : null }) : h('input', { type: f.kind === 'url' ? 'url' : 'text', placeholder: f.placeholder ?? '' });
+        inp.value = view.input[f.key] ?? '';
         const upd = () => {
           view.input[f.key] = inp.value;
-          const n = charLen(inp.value);
-          cnt.textContent = f.maxLen ? `${n}/${f.maxLen}자${f.minLen ? ` (최소 ${f.minLen})` : ''}` : '';
-          cnt.className = 'count' + ((f.maxLen && n > f.maxLen) || (f.minLen && n && n < f.minLen) ? ' bad' : '');
+          if (f.kind === 'lines') {
+            // 여러 줄: 줄 수와, 글자 수를 넘는 줄 수
+            const lines = parseKeywordLines(inp.value);
+            const long = f.maxLen ? lines.filter((x) => charLen(x) > f.maxLen).length : 0;
+            cnt.textContent = `${lines.length}개${long ? ` · ${f.maxLen}자 넘는 줄 ${long}개` : ''}`;
+            cnt.className = 'count' + (long ? ' bad' : '');
+          } else {
+            const n = charLen(inp.value);
+            cnt.textContent = f.maxLen ? `${n}/${f.maxLen}자${f.minLen ? ` (최소 ${f.minLen})` : ''}` : '';
+            cnt.className = 'count' + ((f.maxLen && n > f.maxLen) || (f.minLen && n && n < f.minLen) ? ' bad' : '');
+          }
           drawPreview();
         };
         inp.addEventListener('input', upd);
-        grid.append(h('label', { class: 'field' }, h('span', {}, f.label, f.required ? ' *' : ' (선택)', ' ', cnt), inp));
+        grid.append(h('label', { class: 'field' }, title, inp));
         setTimeout(upd);
       }
       if (a.tagsForNew) {
         const tagsInp = h('input', { type: 'text', placeholder: '쉼표로 여러 개 (예: 프로모션:추석)' });
         tagsInp.value = view.newTags ?? [...view.include].join(', ');
         tagsInp.addEventListener('input', () => { view.newTags = tagsInp.value; });
-        grid.append(h('label', { class: 'field' }, h('span', {}, '새로 생길 소재에 붙일 태그 (등록 확인 뒤 자동으로 붙음)'), tagsInp));
+        const unit = typeof a.tagsForNew === 'string' ? a.tagsForNew : '소재';
+        grid.append(h('label', { class: 'field' }, h('span', {}, `새로 생길 ${unit}에 붙일 태그 (등록 확인 뒤 자동으로 붙음)`), tagsInp));
       }
       s3.append(grid);
       addCard.append(s3);
@@ -133,14 +164,16 @@ export function renderWork(main, ctx) {
       const ids = new Set(rows.map((r) => r.id));
       for (const id of [...view.selected]) if (!ids.has(id)) view.selected.delete(id);
       const allSel = rows.length > 0 && rows.every((r) => view.selected.has(r.id));
+      const tgt = TARGETS[a.target];
       clear(tableBox);
       tableBox.append(h('table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, h('input', { type: 'checkbox', checked: allSel, title: '보이는 것 모두', onchange: (e) => { for (const r of rows) e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); drawTargets(); } })),
-          ['캠페인', '광고그룹', a.target.endsWith('dgroup') ? '유형' : '이름', '상태', '태그'].map((x) => h('th', {}, x)))),
+          ['캠페인', '광고그룹', a.target.endsWith('dgroup') ? '유형' : (tgt.nameLabel ?? '이름'), tgt.extra?.label, '상태', '태그'].filter(Boolean).map((x) => h('th', {}, x)))),
         h('tbody', {}, rows.slice(0, ROW_LIMIT).map((r) => h('tr', { class: view.selected.has(r.id) ? 'sel' : '' },
           h('td', {}, h('input', { type: 'checkbox', checked: view.selected.has(r.id), onchange: (e) => { e.target.checked ? view.selected.add(r.id) : view.selected.delete(r.id); drawTargets(); } })),
-          h('td', {}, r.campaign), h('td', {}, r.group), h('td', { title: r.detail }, a.target.endsWith('dgroup') ? r.detail : r.name), h('td', {}, r.status), h('td', {}, tagCell(r.tags)))))));
+          h('td', {}, r.campaign), h('td', {}, r.group), h('td', { title: r.detail }, a.target.endsWith('dgroup') ? r.detail : r.name),
+          tgt.extra ? h('td', {}, tgt.extra.get(r)) : null, h('td', {}, r.status), h('td', {}, tagCell(r.tags)))))));
       info.textContent = `${rows.length}개 해당${rows.length > ROW_LIMIT ? ` (앞 ${ROW_LIMIT}개만 표시)` : ''} · 선택 ${view.selected.size}개`;
       drawPreview();
     }
@@ -149,11 +182,13 @@ export function renderWork(main, ctx) {
       clear(pv);
       const sel = rows.filter((r) => view.selected.has(r.id));
       if (!sel.length) { pv.append(h('p', { class: 'muted' }, '위 표에서 대상을 고르세요.')); return; }
-      pv.append(h('div', { class: 'preview' }, describe(view.actionId, sel)));
+      pv.append(h('div', { class: 'preview' }, describe(view.actionId, sel, view.input)));
       const miss = missingFields(view.actionId, view.input);
+      const bad = inputProblems(view.actionId, view.input);
       if (miss.length) pv.append(h('p', { class: 'inline-err' }, `${miss.join(', ')} 을(를) 넣어 주세요`));
+      for (const m of bad) pv.append(h('p', { class: 'inline-err' }, m));
       if (a.danger) pv.append(h('p', { class: 'warn' }, '되돌릴 수 없는 삭제입니다. 업로드 전에 한 번 더 확인하세요.'));
-      pv.append(h('button', { class: 'primary', disabled: miss.length > 0, onclick: () => {
+      pv.append(h('button', { class: 'primary', disabled: miss.length > 0 || bad.length > 0, onclick: () => {
         const tags = a.tagsForNew ? (view.newTags ?? [...view.include].join(',')).split(',').map((x) => x.trim()).filter(Boolean) : [];
         const added = applyAction(cs, view.actionId, sel, view.input, { tags });
         ctx.save();
@@ -161,7 +196,7 @@ export function renderWork(main, ctx) {
         view.selected.clear();
         if (a.fields.length) { view.input = {}; view.newTags = null; drawAdd(); } else drawTargets();
         drawBatch(); drawExport();
-      } }, `묶음에 넣기 (${sel.length}건)`));
+      } }, `묶음에 넣기 (${countChanges(view.actionId, sel, view.input)}건)`));
     }
 
     drawTargets();
@@ -181,7 +216,7 @@ export function renderWork(main, ctx) {
     for (const m of problems) exportCard.append(h('p', { class: 'inline-err' }, m));
     exportCard.append(h('div', { class: 'row' },
       h('button', { class: 'primary', disabled: problems.length > 0, onclick: () => {
-        dedupeOnOff(cs);
+        dedupeUpdates(cs);
         const list = pending(cs).filter((x) => x.batchId === d.id);
         let files;
         try { files = exportChanges(list); } catch (e) { ctx.toast(e.message, 'error', 8000); return; }

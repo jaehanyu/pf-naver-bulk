@@ -78,7 +78,7 @@ function stageCard(ctx) {
     const absorbed = absorbSuggestions(p.tagBook, labelTagSuggestions(snap));
     const r = reconcile({ changeset: p.changeset, snapshot: snap, previous: p.previousSnapshot, tagBook: p.tagBook });
     p.lastReconcile = { at: new Date().toISOString(), ...r };
-    justAdopted = { ...r, absorbed, counts: { campaigns: snap.campaigns.size, adgroups: snap.adgroups.size, ads: snap.ads.size, shoppingAds: snap.shoppingAds.size } };
+    justAdopted = { ...r, absorbed, counts: { campaigns: snap.campaigns.size, adgroups: snap.adgroups.size, keywords: snap.keywords.size, ads: snap.ads.size, shoppingAds: snap.shoppingAds.size } };
     staged = [];
     ctx.save();
     window.scrollTo(0, 0);
@@ -95,22 +95,22 @@ function resultCard(p, ctx) {
   const c = r.counts;
   const card = h('div', { class: 'card', style: { borderColor: '#c7d2fe' } },
     h('h2', {}, '보고서를 갱신했습니다'),
-    h('p', {}, `캠페인 ${c.campaigns} · 광고그룹 ${c.adgroups} · 파워링크 소재 ${c.ads} · 쇼핑 소재 ${c.shoppingAds}`, r.absorbed ? ` · 즐겨찾기 태그 ${r.absorbed}건 흡수` : ''));
+    h('p', {}, `캠페인 ${c.campaigns} · 광고그룹 ${c.adgroups} · 키워드 ${c.keywords ?? 0} · 파워링크 소재 ${c.ads} · 쇼핑 소재 ${c.shoppingAds}`, r.absorbed ? ` · 즐겨찾기 태그 ${r.absorbed}건 흡수` : ''));
   if (r.batches.length) {
     card.append(h('h3', {}, '작업 묶음 확인'));
     for (const b of r.batches) card.append(h('div', { class: 'row' }, h('span', { class: `badge ${b.status}` }, BATCH_STATUS_KO[b.status]), h('b', {}, b.name || '(이름 없음)'), h('span', {}, `확인 ${b.done}/${b.total}`),
       h('button', { class: 'ghost', onclick: () => { justAdopted = null; ctx.go('history', { batchId: b.id }); } }, '기록에서 보기')));
   }
-  const fresh = r.applied.filter((x) => x.id && tagsOf(p.tagBook, x.id).length && p.snapshot.ads.get(x.id));
+  const fresh = r.applied.filter((x) => x.id && tagsOf(p.tagBook, x.id).length && (p.snapshot.ads.get(x.id) || p.snapshot.keywords?.get(x.id)));
   const created = p.changeset.items.filter((it) => it.resultId && r.applied.some((x) => x.seq === it.seq));
   if (created.length) {
-    card.append(h('h3', {}, `새로 생긴 소재 ${created.length}개에 태그가 붙었습니다`));
-    card.append(h('ul', {}, created.slice(0, 20).map((it) => h('li', {}, `${p.snapshot.ads.get(it.resultId)?.subject ?? it.resultId} `, h('span', { class: 'mono muted' }, it.resultId), ' ', tagsOf(p.tagBook, it.resultId).map((t) => tagPill(t))))));
+    card.append(h('h3', {}, `새로 생긴 소재·키워드 ${created.length}개에 태그가 붙었습니다`));
+    card.append(h('ul', {}, created.slice(0, 20).map((it) => h('li', {}, `${p.snapshot.ads.get(it.resultId)?.subject ?? p.snapshot.keywords?.get(it.resultId)?.keyword ?? it.resultId} `, h('span', { class: 'mono muted' }, it.resultId), ' ', tagsOf(p.tagBook, it.resultId).map((t) => tagPill(t))))));
   } else if (fresh.length) card.append(h('p', {}, `반영 확인 ${r.applied.length}건`));
   if (r.unmatched.length) card.append(h('p', { class: 'warn' }, `아직 보고서에 안 보이는 할 일 ${r.unmatched.length}건 (검수 대기이거나 등록 실패). 광고시스템 대량 관리 결과에서 실패 사유를 확인하세요.`));
   if (r.unverifiable.length) card.append(h('p', { class: 'muted' }, `보고서로 확인할 수 없는 할 일 ${r.unverifiable.length}건 (홍보문구). 광고시스템에서 보고 기록에서 "확인 완료" 를 누르세요.`));
   if (r.vanished.length) card.append(h('details', {}, h('summary', {}, `지난 보고서에 있었는데 사라진 것 ${r.vanished.length}개 (다른 사람이 지웠거나 삭제됨)`),
-    h('ul', {}, r.vanished.slice(0, 200).map((x) => h('li', { class: 'mono' }, `${{ ad: '소재', adgroup: '광고그룹', shoppingAd: '쇼핑 소재' }[x.kind]} ${x.name ?? ''} ${x.id}`)))));
+    h('ul', {}, r.vanished.slice(0, 200).map((x) => h('li', { class: 'mono' }, `${{ ad: '소재', keyword: '키워드', adgroup: '광고그룹', shoppingAd: '쇼핑 소재' }[x.kind]} ${x.name ?? ''} ${x.id}`)))));
   card.append(h('div', { class: 'row', style: { marginTop: '10px' } },
     h('button', { class: 'primary', onclick: () => { justAdopted = null; ctx.go('home'); } }, '홈으로'),
     h('button', { class: 'ghost', onclick: () => { justAdopted = null; ctx.go('work'); } }, '작업하러 가기'),
@@ -124,7 +124,7 @@ function currentCard(p) {
   return h('div', { class: 'card' },
     h('h2', {}, '현재 보고서'),
     h('p', {}, `가져온 때 ${fmtDate(s.takenAt)} (${fmtAge(snapshotAgeHours(p))}) · 계정 ${s.customerIds.join(', ')} · 스키마 ${s.schemaRevision}`),
-    h('p', {}, `캠페인 ${s.campaigns.size} · 광고그룹 ${s.adgroups.size} · 파워링크 소재 ${s.ads.size} · 쇼핑 소재 ${s.shoppingAds.size} · 즐겨찾기 ${s.labels.size}`),
+    h('p', {}, `캠페인 ${s.campaigns.size} · 광고그룹 ${s.adgroups.size} · 키워드 ${s.keywords?.size ?? 0} · 파워링크 소재 ${s.ads.size} · 쇼핑 소재 ${s.shoppingAds.size} · 즐겨찾기 ${s.labels.size}`),
     h('details', {}, h('summary', {}, `파일 ${s.files.length}개`), h('ul', {}, s.files.map((f) => h('li', { class: 'mono' }, `${f.koName} · ${f.fileName} · ${f.rowCount}행 · ${f.encoding}`)))),
     p.previousSnapshot ? h('p', { class: 'muted' }, `직전 보고서: ${fmtDate(p.previousSnapshot.takenAt)}`) : null);
 }

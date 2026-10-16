@@ -51,9 +51,10 @@ export function recommendedMasters(p) {
   for (const f of p.snapshot?.files ?? []) types.add(f.type);
   for (const b of awaitingBatches(p.changeset)) for (const it of itemsOf(p.changeset, b.id)) {
     if (it.op.startsWith('ad.')) types.add('Ad');
+    else if (it.op.startsWith('keyword.')) types.add('Keyword');
     else types.add('ShoppingProduct');
   }
-  const order = ['Campaign', 'Adgroup', 'Ad', 'ShoppingProduct', 'Label', 'LabelRef'];
+  const order = ['Campaign', 'Adgroup', 'Keyword', 'Ad', 'ShoppingProduct', 'Label', 'LabelRef'];
   return order.filter((t) => types.has(t)).map((t) => ({ type: t, koName: MASTERS[t].koName }));
 }
 

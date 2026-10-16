@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTagBook, addTags, removeTag, tagsOf, selectIds, tagIndex, absorbSuggestions, serializeTagBook, deserializeTagBook } from '../src/core/model/tags.js';
-import { createChangeset, addChange, removeChange, pending, byTemplate, summarize, dedupeOnOff, setStatus } from '../src/core/model/changeset.js';
+import { createChangeset, addChange, removeChange, pending, byTemplate, summarize, dedupeUpdates, setStatus } from '../src/core/model/changeset.js';
 import { validateAll, charLen } from '../src/core/validate/validator.js';
 import { createSnapshot } from '../src/core/model/snapshot.js';
 
@@ -37,7 +37,7 @@ test('변경 집합: 쌓기·지우기·요약·템플릿별 묶기·중복 On/O
   addChange(cs, 'ad.onoff', { adId: 'nad-1', onOff: 'on' });
   const c = addChange(cs, 'ad.create', { adgroupId: 'grp-1', subject: '추석 특가 소파', description: '최대 40% 할인, 10년 품질 보증 이벤트', pcUrl: 'http://a.com', mobileUrl: 'http://a.com' }, { tags: ['프로모션:추석'] });
   assert.equal(summarize(pending(cs)), '소재 On/Off 2건, 소재 추가 1건');
-  dedupeOnOff(cs);
+  dedupeUpdates(cs);
   assert.equal(pending(cs).filter((x) => x.op === 'ad.onoff').length, 1);
   assert.equal(pending(cs).find((x) => x.op === 'ad.onoff').fields.onOff, 'on');
   assert.equal(byTemplate(pending(cs)).get('pl.ad.create').length, 1);
@@ -45,7 +45,7 @@ test('변경 집합: 쌓기·지우기·요약·템플릿별 묶기·중복 On/O
   assert.equal(pending(cs).length, 1);
   setStatus(cs, pending(cs).map((x) => x.seq), 'exported');
   assert.equal(pending(cs).length, 0);
-  assert.throws(() => addChange(cs, 'keyword.create', {}), /알 수 없는 작업/);
+  assert.throws(() => addChange(cs, 'keyword.url', {}), /알 수 없는 작업/);
 });
 
 test('검증: 필수·글자수·URL·ID 형식·치환 횟수·그룹당 소재 한도', () => {

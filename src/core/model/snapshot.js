@@ -6,14 +6,14 @@ import { MASTER_SPEC_META } from '../schema/master/index.js';
 export function createSnapshot({ takenAt = new Date().toISOString(), files = [] } = {}) {
   return {
     takenAt, schemaRevision: MASTER_SPEC_META.latest_revision, files: [],
-    customerIds: [], campaigns: new Map(), adgroups: new Map(), ads: new Map(), shoppingAds: new Map(),
+    customerIds: [], campaigns: new Map(), adgroups: new Map(), keywords: new Map(), ads: new Map(), shoppingAds: new Map(),
     labels: new Map(), labelRefs: [],
     ...mergeFiles(files),
   };
 }
 
 function mergeFiles(files) {
-  const s = { files: [], customerIds: [], campaigns: new Map(), adgroups: new Map(), ads: new Map(), shoppingAds: new Map(), labels: new Map(), labelRefs: [] };
+  const s = { files: [], customerIds: [], campaigns: new Map(), adgroups: new Map(), keywords: new Map(), ads: new Map(), shoppingAds: new Map(), labels: new Map(), labelRefs: [] };
   for (const f of files) addFile(s, f);
   return s;
 }
@@ -26,6 +26,7 @@ export function addFile(s, file) {
     switch (type) {
       case 'Campaign': s.campaigns.set(r.campaignId, r); break;
       case 'Adgroup': s.adgroups.set(r.adgroupId, r); break;
+      case 'Keyword': s.keywords.set(r.keywordId, r); break;
       case 'Ad': s.ads.set(r.adId, r); break;
       case 'ShoppingProduct': s.shoppingAds.set(r.adId, r); break;
       case 'Label': s.labels.set(r.labelId, r); break;
@@ -65,6 +66,20 @@ export function adView(s, adId) {
   };
 }
 
+// 키워드: 실제로 쓰이는 입찰가(effectiveBid) = 그룹 기본 입찰가 사용이면 그룹 입찰가, 아니면 키워드 입찰가
+export function keywordView(s, keywordId) {
+  const k = s.keywords?.get(keywordId);
+  if (!k) return null;
+  const g = adgroupView(s, k.adgroupId);
+  const usingGroupBid = k.usingAdgroupBid === '1';
+  const effectiveBid = Number((usingGroupBid ? g?.bidAmount : k.bidAmount) || k.bidAmount) || 0;
+  return {
+    ...k, adgroupName: g?.name ?? '', campaignId: g?.campaignId ?? '', campaignName: g?.campaignName ?? '',
+    onOffName: ON_OFF[k.onOff] ?? k.onOff, inspectName: INSPECT_STATUS[k.inspectStatus] ?? k.inspectStatus, deleted: !!k.delTm,
+    usingGroupBid, effectiveBid,
+  };
+}
+
 export function shoppingAdView(s, adId) {
   const a = s.shoppingAds.get(adId);
   if (!a) return null;
@@ -79,6 +94,13 @@ export function listAdgroups(s) { return [...s.adgroups.keys()].map((id) => adgr
 export function listAds(s) { return [...s.ads.keys()].map((id) => adView(s, id)); }
 export function listShoppingAds(s) { return [...s.shoppingAds.keys()].map((id) => shoppingAdView(s, id)); }
 export function adsOfAdgroup(s, adgroupId) { return listAds(s).filter((a) => a.adgroupId === adgroupId); }
+export function listKeywords(s) { return [...(s.keywords?.keys() ?? [])].map((id) => keywordView(s, id)); }
+// 그룹별 키워드 원본 레코드 (검증의 그룹당 한도·중복 검사용. 보기 변환 없이 빠르게)
+export function keywordsByAdgroup(s) {
+  const m = new Map();
+  for (const k of s.keywords?.values() ?? []) { if (!m.has(k.adgroupId)) m.set(k.adgroupId, []); m.get(k.adgroupId).push(k); }
+  return m;
+}
 
 // 네이버 즐겨찾기(라벨)를 "라벨:이름" 태그 제안으로 바꾼다. 태그 사전이 흡수할 재료.
 export function labelTagSuggestions(s) {
@@ -94,7 +116,7 @@ export function labelTagSuggestions(s) {
 export function serializeSnapshot(s) {
   return {
     takenAt: s.takenAt, schemaRevision: s.schemaRevision, files: s.files, customerIds: s.customerIds,
-    campaigns: [...s.campaigns.values()], adgroups: [...s.adgroups.values()], ads: [...s.ads.values()],
+    campaigns: [...s.campaigns.values()], adgroups: [...s.adgroups.values()], keywords: [...(s.keywords?.values() ?? [])], ads: [...s.ads.values()],
     shoppingAds: [...s.shoppingAds.values()], labels: [...s.labels.values()], labelRefs: s.labelRefs,
   };
 }
@@ -103,7 +125,7 @@ export function deserializeSnapshot(o) {
   const by = (arr, k) => new Map((arr ?? []).map((r) => [r[k], r]));
   return {
     takenAt: o.takenAt, schemaRevision: o.schemaRevision, files: o.files ?? [], customerIds: o.customerIds ?? [],
-    campaigns: by(o.campaigns, 'campaignId'), adgroups: by(o.adgroups, 'adgroupId'), ads: by(o.ads, 'adId'),
+    campaigns: by(o.campaigns, 'campaignId'), adgroups: by(o.adgroups, 'adgroupId'), keywords: by(o.keywords, 'keywordId'), ads: by(o.ads, 'adId'),
     shoppingAds: by(o.shoppingAds, 'adId'), labels: by(o.labels, 'labelId'), labelRefs: o.labelRefs ?? [],
   };
 }
