@@ -2,7 +2,7 @@
 // 할 일은 이름 붙은 "작업 묶음(batch)" 에 속한다. 작성 중인 묶음은 언제나 하나뿐이다.
 //
 // 할 일 = { seq, batchId, op, templateId, fields, tags, reason, at, status, exportedAt?, fileName?, appliedAt?, resultId? }
-//   op: 'ad.create' | 'ad.onoff' | 'adgroupExt.create' | 'adExt.create' | 'ext.delete'
+//   op: 'ad.create' | 'ad.onoff' | 'keyword.create' | 'keyword.bid' | 'keyword.onoff' | 'adgroupExt.create' | 'adExt.create' | 'ext.delete'
 //   status: 'pending'(작성 중) → 'exported'(파일로 나감) → 'applied'(반영 확인)
 // 묶음 = { id, name, status, createdAt, exportedAt?, closedAt?, files? }
 //   status: 'draft'(작성 중) → 'exported'(확인 대기) → 'partial'(일부 확인) → 'applied'(완료)
@@ -11,13 +11,18 @@ import { BULK_TEMPLATES } from '../schema/bulk/index.js';
 const OP_TEMPLATE = Object.freeze({
   'ad.create': 'pl.ad.create',
   'ad.onoff': 'pl.ad.onoff',
+  'keyword.create': 'pl.keyword.create',
+  'keyword.bid': 'pl.keyword.bid',
+  'keyword.onoff': 'pl.keyword.onoff',
   'adgroupExt.create': 'ss.adgroupExt.create',
   'adExt.create': 'ss.adExt.create',
   'ext.delete': 'ss.ext.delete',
 });
 export const OPS = Object.freeze(Object.keys(OP_TEMPLATE));
 export const OP_KO = Object.freeze({
-  'ad.create': '소재 추가', 'ad.onoff': '소재 On/Off', 'adgroupExt.create': '그룹 홍보문구 추가',
+  'ad.create': '소재 추가', 'ad.onoff': '소재 On/Off',
+  'keyword.create': '키워드 추가', 'keyword.bid': '키워드 입찰가', 'keyword.onoff': '키워드 On/Off',
+  'adgroupExt.create': '그룹 홍보문구 추가',
   'adExt.create': '소재 홍보문구 추가', 'ext.delete': '홍보문구 삭제',
 });
 export const BATCH_STATUS_KO = Object.freeze({ draft: '작성 중', exported: '확인 대기', partial: '일부 확인', applied: '완료' });
@@ -86,7 +91,7 @@ export function addChange(cs, op, fields, { tags = [], reason = '', at = new Dat
   const t = BULK_TEMPLATES[templateId];
   const clean = {};
   for (const c of t.columns) clean[c.key] = fields[c.key] == null ? '' : String(fields[c.key]).trim();
-  if (op === 'ad.onoff') clean.onOff = clean.onOff.toLowerCase();
+  if ('onOff' in clean) clean.onOff = clean.onOff.toLowerCase();
   const batch = draftBatch(cs, { at });
   const item = { seq: cs.nextSeq++, batchId: batch.id, op, templateId, fields: clean, tags: [...new Set(tags)], reason, at, status: 'pending' };
   cs.items.push(item);
@@ -119,11 +124,14 @@ export function summarize(items) {
   return [...counts].map(([op, n]) => `${OP_KO[op]} ${n}건`).join(', ') || '없음';
 }
 
-// 같은 소재 ID에 On/Off 가 두 번이면 뒤의 것만 남긴다 (사용자가 마음을 바꾼 경우)
-export function dedupeOnOff(cs) {
+// 같은 대상에 같은 수정(On/Off, 입찰가)이 두 번이면 뒤의 것만 남긴다 (사용자가 마음을 바꾼 경우)
+const UPDATE_TARGET = Object.freeze({ 'ad.onoff': 'adId', 'keyword.onoff': 'keywordId', 'keyword.bid': 'keywordId' });
+export function dedupeUpdates(cs) {
+  const k = (it) => `${it.op}|${it.fields[UPDATE_TARGET[it.op]]}`;
+  const isUpd = (it) => it.status === 'pending' && it.op in UPDATE_TARGET;
   const last = new Map();
-  for (const it of cs.items) if (it.op === 'ad.onoff' && it.status === 'pending') last.set(it.fields.adId, it.seq);
-  cs.items = cs.items.filter((it) => !(it.op === 'ad.onoff' && it.status === 'pending') || last.get(it.fields.adId) === it.seq);
+  for (const it of cs.items) if (isUpd(it)) last.set(k(it), it.seq);
+  cs.items = cs.items.filter((it) => !isUpd(it) || last.get(k(it)) === it.seq);
   return cs;
 }
 

@@ -1,4 +1,4 @@
-// 대량관리 템플릿 스키마 (1차 범위 5종).
+// 대량관리 템플릿 스키마 (1차 5종 + 2차 키워드 3종).
 // 열 정의는 헤더 순서 그대로. 내보내기는 columns 순서로 값을 찍고, 검증은 columns 의 규칙을 본다.
 // 안내문 6행 원문은 guides.generated.js (템플릿 파일에서 자동 추출).
 import { LIMITS } from '../../config/limits.js';
@@ -6,6 +6,13 @@ import { BULK_GUIDES } from './guides.generated.js';
 
 const url = { kind: 'url' };
 const onoff = { kind: 'enum', values: ['on', 'off'] };
+// 파워링크 입찰가: 숫자만, 범위·단위
+const bid = { kind: 'bid', min: LIMITS.BID_MIN, max: LIMITS.BID_MAX, step: LIMITS.BID_STEP };
+// 키워드: 글자 수 + 허용 문자(한글·영문·숫자와 # . & - +). 마스터 보고서 사양서 Keyword 4열 설명 그대로
+const keyword = {
+  kind: 'keyword', maxLen: LIMITS.KEYWORD_MAX_LEN,
+  pattern: /^[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9#.&+\- ]+$/, patternNote: '한글·영문·숫자와 # . & - + 만 쓸 수 있음',
+};
 
 const DEFS = {
   'pl.ad.create': {
@@ -25,6 +32,36 @@ const DEFS = {
     columns: [
       { key: 'adgroupId', required: false, kind: 'id', prefix: 'grp-' },
       { key: 'adId', required: true, kind: 'id', prefix: 'nad-' },
+      { key: 'onOff', required: true, ...onoff },
+    ],
+  },
+  'pl.keyword.create': {
+    product: 'powerlink', koName: '파워링크 키워드 등록', opType: 'create', entity: 'keyword',
+    columns: [
+      { key: 'adgroupId', required: true, kind: 'id', prefix: 'grp-' },
+      { key: 'keyword', required: true, ...keyword },
+      { key: 'pcUrl', required: false, ...url },
+      { key: 'mobileUrl', required: false, ...url },
+      { key: 'bidAmount', required: false, ...bid },
+    ],
+    perAdgroupMax: LIMITS.KEYWORDS_PER_ADGROUP,
+    urlPair: true, // URL 을 1개만 쓰더라도 PC·모바일 둘 다 넣어야 한다 (템플릿 안내문)
+  },
+  'pl.keyword.bid': {
+    product: 'powerlink', koName: '파워링크 키워드 입찰가 수정', opType: 'update', entity: 'keyword',
+    columns: [
+      { key: 'adgroupId', required: false, kind: 'id', prefix: 'grp-' },
+      { key: 'keywordId', required: true, kind: 'id', prefix: 'nkw-' },
+      { key: 'keyword', required: false, ...keyword },
+      { key: 'bidAmount', required: true, ...bid },
+    ],
+  },
+  'pl.keyword.onoff': {
+    product: 'powerlink', koName: '파워링크 키워드 On-Off 수정', opType: 'update', entity: 'keyword',
+    columns: [
+      { key: 'adgroupId', required: false, kind: 'id', prefix: 'grp-' },
+      { key: 'keywordId', required: true, kind: 'id', prefix: 'nkw-' },
+      { key: 'keyword', required: false, ...keyword },
       { key: 'onOff', required: true, ...onoff },
     ],
   },

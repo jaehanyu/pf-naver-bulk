@@ -51,7 +51,7 @@ test('칩 필터: 같은 키는 하나라도, 다른 키는 모두, 제외', () 
 });
 
 test('할 일 목록: 표가 스키마·대상과 맞고, 상품별로 묶인다', () => {
-  assert.equal(ACTION_IDS.length, 7);
+  assert.equal(ACTION_IDS.length, 11);
   assert.deepEqual([...actionsByProduct().keys()], ['파워링크', '쇼핑검색']);
   const subject = ACTIONS['ad.create'].fields.find((f) => f.key === 'subject');
   assert.equal(subject.maxLen, BULK_TEMPLATES['pl.ad.create'].columns.find((c) => c.key === 'subject').maxLen, '글자 수는 스키마에서 온다');

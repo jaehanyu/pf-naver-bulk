@@ -6,6 +6,9 @@ const ROOT = new URL('..', import.meta.url);
 const FILES = {
   'pl.ad.create': 'templates/NAVER SA_BULK_SA/파워링크_단일형 소재 등록.csv',
   'pl.ad.onoff': 'templates/NAVER SA_BULK_SA/파워링크_소재 On-Off 수정.csv',
+  'pl.keyword.create': 'templates/NAVER SA_BULK_SA/파워링크_키워드 등록.csv',
+  'pl.keyword.bid': 'templates/NAVER SA_BULK_SA/파워링크_키워드 입찰가 수정.csv',
+  'pl.keyword.onoff': 'templates/NAVER SA_BULK_SA/파워링크_키워드 On-Off 수정.csv',
   'ss.adgroupExt.create': 'templates/NAVER SA_BULK_SSA/쇼핑검색_광고그룹 확장소재(홍보문구) 등록.csv',
   'ss.adExt.create': 'templates/NAVER SA_BULK_SSA/쇼핑검색_상품소재 확장소재(홍보문구) 등록.csv',
   'ss.ext.delete': 'templates/NAVER SA_BULK_SSA/쇼핑검색_확장소재(홍보문구) 삭제.csv',

@@ -22,8 +22,8 @@ test('마스터: 1차 범위 열 수가 샘플 실물과 일치', () => {
   assert.equal(MASTERS.ShoppingProduct.columnCount, 29);
 });
 
-test('대량관리: 5종 등록, 안내문 6행, 데이터는 7행부터', () => {
-  assert.deepEqual(BULK_TEMPLATE_IDS, ['pl.ad.create', 'pl.ad.onoff', 'ss.adgroupExt.create', 'ss.adExt.create', 'ss.ext.delete']);
+test('대량관리: 8종 등록, 안내문 6행, 데이터는 7행부터', () => {
+  assert.deepEqual(BULK_TEMPLATE_IDS, ['pl.ad.create', 'pl.ad.onoff', 'pl.keyword.create', 'pl.keyword.bid', 'pl.keyword.onoff', 'ss.adgroupExt.create', 'ss.adExt.create', 'ss.ext.delete']);
   for (const t of Object.values(BULK_TEMPLATES)) {
     assert.equal(t.guideLines.length, 6, t.id);
     assert.ok(t.guideLines[4].includes('7행부터'), `${t.id} 5행 안내문`);
